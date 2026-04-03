@@ -10,12 +10,18 @@
   },
   "dependencies": {
     "next": "16.2.2",
+    "node-notifier": "^10.0.1",
+    "nodemailer": "^8.0.4",
+    "pg": "^8.20.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/node-notifier": "^8.0.5",
+    "@types/nodemailer": "^7.0.11",
+    "@types/pg": "^8.20.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
@@ -28,6 +34,7 @@
     "unrs-resolver"
   ],
   "trustedDependencies": [
+    "better-sqlite3",
     "sharp",
     "unrs-resolver"
   ]
