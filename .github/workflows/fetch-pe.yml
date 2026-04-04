@@ -9,6 +9,9 @@ jobs:
   fetch-pe:
     runs-on: ubuntu-latest
     steps:
+      - name: 安裝 pg 套件
+        run: npm install pg
+
       - name: 抓取 TWSE 本益比並更新資料庫
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
