@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import StockCard from '@/components/StockCard';
 import AddStockModal from '@/components/AddStockModal';
 import { Stock } from '@/lib/db';
@@ -118,12 +119,20 @@ export default function HomePage() {
             <h1 className="text-2xl font-bold text-gray-900">本益比追蹤</h1>
             <p className="text-sm text-gray-400 mt-0.5">台股 · 資料來源：證交所</p>
           </div>
-          <button
-            onClick={() => setShowModal(true)}
-            className="bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-          >
-            + 新增股票
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/market"
+              className="text-sm text-gray-400 hover:text-gray-600 px-3 py-2"
+            >
+              全市場本益比
+            </Link>
+            <button
+              onClick={() => setShowModal(true)}
+              className="bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+            >
+              + 新增股票
+            </button>
+          </div>
         </div>
 
         {notifPermission === 'default' && (
