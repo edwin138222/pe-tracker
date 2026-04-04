@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPool, initSchema } from '@/lib/db';
-import { fetchPeForTickers } from '@/lib/twse';
 
 export async function GET() {
   await initSchema();
@@ -22,19 +21,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'direction 必須是 below 或 above' }, { status: 400 });
   }
 
-  let name: string | null = null;
-  let current_pe: number | null = null;
-  try {
-    const data = await fetchPeForTickers([ticker.trim()]);
-    const stock = data.get(ticker.trim());
-    if (!stock) {
-      return NextResponse.json({ error: `找不到股票代號 ${ticker}，請確認代號正確` }, { status: 400 });
-    }
-    name = stock.name;
-    current_pe = stock.pe;
-  } catch {
-    // API 失敗時仍允許新增
+  // 從 stock_master 查股票資料
+  const { rows: master } = await pool.query(
+    'SELECT name, pe FROM stock_master WHERE ticker = $1',
+    [ticker.trim()]
+  );
+
+  if (master.length === 0) {
+    return NextResponse.json({ error: `找不到股票代號 ${ticker}，請確認代號正確` }, { status: 400 });
   }
+
+  const name: string = master[0].name;
+  const current_pe: number | null = master[0].pe ?? null;
 
   const { rows } = await pool.query(
     `INSERT INTO stocks (ticker, name, target_pe, direction, current_pe, last_fetched_at)

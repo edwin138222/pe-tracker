@@ -2,7 +2,17 @@ name: 每日抓取台股本益比
 
 on:
   schedule:
-    - cron: '30 6 * * 1-5'   # 台灣時間每個交易日 14:30（UTC 06:30）
+    - cron: '0 1 * * 1-5'    # 09:00 CST
+    - cron: '30 1 * * 1-5'   # 09:30 CST
+    - cron: '0 2 * * 1-5'    # 10:00 CST
+    - cron: '30 2 * * 1-5'   # 10:30 CST
+    - cron: '0 3 * * 1-5'    # 11:00 CST
+    - cron: '30 3 * * 1-5'   # 11:30 CST
+    - cron: '0 4 * * 1-5'    # 12:00 CST
+    - cron: '30 4 * * 1-5'   # 12:30 CST
+    - cron: '0 5 * * 1-5'    # 13:00 CST
+    - cron: '30 5 * * 1-5'   # 13:30 CST（收盤）
+    - cron: '30 6 * * 1-5'   # 14:30 CST（收盤後最終值）
   workflow_dispatch:            # 也可手動觸發
 
 jobs:
@@ -25,13 +35,11 @@ jobs:
             if (!res.ok) throw new Error(`TWSE API 失敗: ${res.status}`);
             const data = await res.json();
 
-            // 建立 Map<代號, 本益比>
+            // 建立 Map<代號, {pe, name}>
             const peMap = new Map();
             for (const item of data) {
               const pe = parseFloat(item.PEratio);
-              if (!isNaN(pe) && pe > 0) {
-                peMap.set(item.Code, { pe, name: item.Name });
-              }
+              peMap.set(item.Code, { pe: isNaN(pe) || pe <= 0 ? null : pe, name: item.Name });
             }
             console.log(`TWSE 資料筆數: ${peMap.size}`);
 
@@ -59,7 +67,26 @@ jobs:
               );
               CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_log_dedup
                 ON alert_log (stock_id, DATE(triggered_at AT TIME ZONE 'Asia/Taipei'));
+
+              -- 全市場股票清單（供搜尋用）
+              CREATE TABLE IF NOT EXISTS stock_master (
+                ticker TEXT PRIMARY KEY,
+                name   TEXT NOT NULL,
+                pe     REAL,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+              );
             `);
+
+            // 更新全市場股票清單
+            for (const [ticker, info] of peMap) {
+              await client.query(`
+                INSERT INTO stock_master (ticker, name, pe, updated_at)
+                VALUES ($1, $2, $3, NOW())
+                ON CONFLICT (ticker) DO UPDATE
+                  SET name = $2, pe = $3, updated_at = NOW()
+              `, [ticker, info.name, info.pe]);
+            }
+            console.log(`stock_master 更新完成，共 ${peMap.size} 筆`);
 
             // 更新每檔追蹤股票的本益比
             const { rows: stocks } = await client.query('SELECT * FROM stocks');
@@ -79,7 +106,7 @@ jobs:
               updated++;
             }
 
-            console.log(`完成，共更新 ${updated} 檔股票`);
+            console.log(`完成，共更新 ${updated} 檔追蹤股票`);
             await client.end();
           }
 
