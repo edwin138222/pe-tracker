@@ -9,15 +9,21 @@ interface MarketStock {
   pe: number | null;
 }
 
+type Tab = 'all' | 'tw50';
+
 export default function MarketPage() {
   const [stocks, setStocks] = useState<MarketStock[]>([]);
   const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<Tab>('all');
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async (q: string) => {
+  const load = useCallback(async (q: string, t: Tab) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/market${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (t === 'tw50') params.set('tw50', '1');
+      const res = await fetch(`/api/market?${params.toString()}`);
       const data = await res.json();
       setStocks(data);
     } finally {
@@ -26,13 +32,18 @@ export default function MarketPage() {
   }, []);
 
   useEffect(() => {
-    load('');
-  }, [load]);
+    load('', tab);
+  }, [load, tab]);
 
   useEffect(() => {
-    const timer = setTimeout(() => load(query), 300);
+    const timer = setTimeout(() => load(query, tab), 300);
     return () => clearTimeout(timer);
-  }, [query, load]);
+  }, [query, tab, load]);
+
+  function switchTab(t: Tab) {
+    setTab(t);
+    setQuery('');
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -44,6 +55,30 @@ export default function MarketPage() {
             <h1 className="text-2xl font-bold text-gray-900">全市場本益比</h1>
             <p className="text-sm text-gray-400 mt-0.5">資料來源：證交所，每日更新</p>
           </div>
+        </div>
+
+        {/* Tab 切換 */}
+        <div className="flex gap-1 bg-gray-100 rounded-xl p-1 mb-4">
+          <button
+            onClick={() => switchTab('all')}
+            className={`flex-1 text-sm font-medium py-2 rounded-lg transition-colors ${
+              tab === 'all'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : 'text-gray-400 hover:text-gray-600'
+            }`}
+          >
+            全部上市股票
+          </button>
+          <button
+            onClick={() => switchTab('tw50')}
+            className={`flex-1 text-sm font-medium py-2 rounded-lg transition-colors ${
+              tab === 'tw50'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : 'text-gray-400 hover:text-gray-600'
+            }`}
+          >
+            台灣50成分股
+          </button>
         </div>
 
         <input
@@ -74,11 +109,11 @@ export default function MarketPage() {
                 </span>
               </div>
             ))}
-            {!query && (
-              <div className="px-4 py-3 text-xs text-gray-300 text-center">
-                顯示本益比最低的 200 檔，搜尋可查任意股票
-              </div>
-            )}
+            <div className="px-4 py-3 text-xs text-gray-300 text-center">
+              {tab === 'tw50'
+                ? `台灣50成分股共 ${stocks.length} 檔，依本益比由低排序`
+                : '顯示本益比最低的 200 檔，搜尋可查任意股票'}
+            </div>
           </div>
         )}
 
