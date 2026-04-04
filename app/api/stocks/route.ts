@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPool, initSchema } from '@/lib/db';
-import { fetchTwsePeData } from '@/lib/twse';
+import { fetchPeForTickers } from '@/lib/twse';
 
 export async function GET() {
   await initSchema();
@@ -25,16 +25,15 @@ export async function POST(req: NextRequest) {
   let name: string | null = null;
   let current_pe: number | null = null;
   try {
-    const twseData = await fetchTwsePeData();
-    const stock = twseData.get(ticker.trim());
+    const data = await fetchPeForTickers([ticker.trim()]);
+    const stock = data.get(ticker.trim());
     if (!stock) {
       return NextResponse.json({ error: `找不到股票代號 ${ticker}，請確認代號正確` }, { status: 400 });
     }
-    name = stock.Name;
-    const pe = parseFloat(stock.PEratio);
-    current_pe = isNaN(pe) ? null : pe;
+    name = stock.name;
+    current_pe = stock.pe;
   } catch {
-    // TWSE 失敗時仍允許新增
+    // API 失敗時仍允許新增
   }
 
   const { rows } = await pool.query(
