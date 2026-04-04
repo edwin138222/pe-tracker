@@ -48,8 +48,7 @@ export default function HomePage() {
     setStocks(data);
   }, []);
 
-  const checkAndNotify = useCallback(async () => {
-    if (!isTradingHours()) return;
+  const runCheck = useCallback(async () => {
     setChecking(true);
     try {
       const res = await fetch('/api/check');
@@ -89,10 +88,12 @@ export default function HomePage() {
     }
   }, [loadStocks]);
 
+  // 自動 poll：只在交易時段
   useEffect(() => {
-    intervalRef.current = setInterval(checkAndNotify, POLL_INTERVAL_MS);
+    const autoCheck = () => { if (isTradingHours()) runCheck(); };
+    intervalRef.current = setInterval(autoCheck, POLL_INTERVAL_MS);
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [checkAndNotify]);
+  }, [runCheck]);
 
   async function requestNotifPermission() {
     const perm = await Notification.requestPermission();
@@ -161,7 +162,7 @@ export default function HomePage() {
           <div className="flex items-center gap-2">
             {lastChecked && <span>上次檢查：{lastChecked}</span>}
             <button
-              onClick={checkAndNotify}
+              onClick={runCheck}
               disabled={checking}
               className="text-blue-400 hover:text-blue-500 disabled:opacity-40"
             >
