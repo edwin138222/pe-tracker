@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { getPool, initSchema, Stock } from '@/lib/db';
-import { fetchPeForTickers } from '@/lib/twse';
 import { sendAllNotifications } from '@/lib/notifier';
 
 export interface AlertResult {
@@ -15,33 +14,19 @@ export interface AlertResult {
 export async function GET() {
   await initSchema();
   const pool = getPool();
-  const { rows: stocks } = await pool.query('SELECT * FROM stocks');
+  const { rows: stocks } = await pool.query(
+    'SELECT * FROM stocks WHERE current_pe IS NOT NULL'
+  );
 
   if (stocks.length === 0) {
     return NextResponse.json({ alerts: [], updated: [] });
-  }
-
-  let peData;
-  try {
-    const tickers = (stocks as Stock[]).map(s => s.ticker);
-    peData = await fetchPeForTickers(tickers);
-  } catch {
-    return NextResponse.json({ error: 'Yahoo Finance API 無法連線', alerts: [], updated: [] }, { status: 503 });
   }
 
   const alerts: AlertResult[] = [];
   const updated: string[] = [];
 
   for (const stock of stocks as Stock[]) {
-    const quote = peData.get(stock.ticker);
-    if (!quote || quote.pe === null) continue;
-
-    const pe = quote.pe;
-
-    await pool.query(
-      'UPDATE stocks SET current_pe = $1, last_fetched_at = NOW(), name = $2 WHERE id = $3',
-      [pe, quote.name, stock.id]
-    );
+    const pe = stock.current_pe!;
     updated.push(stock.ticker);
 
     const triggered =
@@ -50,6 +35,7 @@ export async function GET() {
 
     if (!triggered) continue;
 
+    // 去重：今日 CST 已觸發過
     const { rows: existing } = await pool.query(
       `SELECT id FROM alert_log
        WHERE stock_id = $1
@@ -69,7 +55,7 @@ export async function GET() {
 
     const alertInfo = {
       ticker: stock.ticker,
-      name: quote.name,
+      name: stock.name,
       current_pe: pe,
       target_pe: stock.target_pe,
       direction: stock.direction,

@@ -1,0 +1,87 @@
+name: 每日抓取台股本益比
+
+on:
+  schedule:
+    - cron: '30 6 * * 1-5'   # 台灣時間每個交易日 14:30（UTC 06:30）
+  workflow_dispatch:            # 也可手動觸發
+
+jobs:
+  fetch-pe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 抓取 TWSE 本益比並更新資料庫
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          node << 'EOF'
+          const { Client } = require('pg');
+
+          async function main() {
+            // 抓 TWSE 資料
+            const res = await fetch('https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_d');
+            if (!res.ok) throw new Error(`TWSE API 失敗: ${res.status}`);
+            const data = await res.json();
+
+            // 建立 Map<代號, 本益比>
+            const peMap = new Map();
+            for (const item of data) {
+              const pe = parseFloat(item.PEratio);
+              if (!isNaN(pe) && pe > 0) {
+                peMap.set(item.Code, { pe, name: item.Name });
+              }
+            }
+            console.log(`TWSE 資料筆數: ${peMap.size}`);
+
+            // 連線 Neon DB
+            const client = new Client({ connectionString: process.env.DATABASE_URL });
+            await client.connect();
+
+            // 確保 table 存在
+            await client.query(`
+              CREATE TABLE IF NOT EXISTS stocks (
+                id SERIAL PRIMARY KEY,
+                ticker TEXT NOT NULL,
+                name TEXT,
+                target_pe REAL NOT NULL,
+                direction TEXT NOT NULL DEFAULT 'below' CHECK (direction IN ('below', 'above')),
+                current_pe REAL,
+                last_fetched_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+              );
+              CREATE TABLE IF NOT EXISTS alert_log (
+                id SERIAL PRIMARY KEY,
+                stock_id INTEGER NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
+                triggered_pe REAL NOT NULL,
+                triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+              );
+              CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_log_dedup
+                ON alert_log (stock_id, DATE(triggered_at AT TIME ZONE 'Asia/Taipei'));
+            `);
+
+            // 更新每檔追蹤股票的本益比
+            const { rows: stocks } = await client.query('SELECT * FROM stocks');
+            let updated = 0;
+
+            for (const stock of stocks) {
+              const info = peMap.get(stock.ticker);
+              if (!info) {
+                console.log(`找不到 ${stock.ticker} 的資料`);
+                continue;
+              }
+              await client.query(
+                'UPDATE stocks SET current_pe = $1, last_fetched_at = NOW(), name = $2 WHERE id = $3',
+                [info.pe, info.name, stock.id]
+              );
+              console.log(`更新 ${stock.ticker} (${info.name}): PE = ${info.pe}`);
+              updated++;
+            }
+
+            console.log(`完成，共更新 ${updated} 檔股票`);
+            await client.end();
+          }
+
+          main().catch(err => {
+            console.error('錯誤:', err.message);
+            process.exit(1);
+          });
+          EOF
